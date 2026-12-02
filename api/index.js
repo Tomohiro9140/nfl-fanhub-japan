@@ -2371,27 +2371,102 @@ function getCachedOfficialLeagueCalendar(teamCode) {
   return loadLeagueCalendar(teamCode.toUpperCase());
 }
 
+// shared/newsSummaryFeature.ts
+var NEWS_SUMMARIES_ENABLED = true;
+
+// server/newsJapaneseSummary.ts
+var MAX_ARTICLE_CHARS = 14e3;
+var MIN_ARTICLE_CHARS = 280;
+var ARTICLE_CACHE_TTL_MS = 15 * 60 * 1e3;
+var transientArticleCache = /* @__PURE__ */ new Map();
+function decodeHtml(value) {
+  return value.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">");
+}
+function htmlToText(value) {
+  return decodeHtml(value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ").replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+}
+function extractOfficialArticleText(html) {
+  const article = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? html.match(/<(?:main|section)\b[^>]*(?:article|content|story|body)[^>]*>([\s\S]*?)<\/(?:main|section)>/i)?.[1] ?? html;
+  return htmlToText(article).slice(0, MAX_ARTICLE_CHARS);
+}
+async function getOfficialArticleText(item) {
+  if (item.sourceKind !== "team_official" && item.sourceKind !== "nfl_official") return void 0;
+  const cached2 = transientArticleCache.get(item.sourceUrl);
+  if (cached2 && cached2.expiresAt > Date.now()) return cached2.text;
+  const response = await fetch(item.sourceUrl, {
+    headers: {
+      "user-agent": "NFLFanHubJapan/1.0 (official-news-summary)",
+      accept: "text/html,application/xhtml+xml"
+    },
+    signal: AbortSignal.timeout(15e3)
+  });
+  if (!response.ok) return void 0;
+  const articleText = extractOfficialArticleText(await response.text());
+  if (articleText.length < MIN_ARTICLE_CHARS) return void 0;
+  transientArticleCache.set(item.sourceUrl, { text: articleText, expiresAt: Date.now() + ARTICLE_CACHE_TTL_MS });
+  return articleText;
+}
+
 // server/geminiSummary.ts
-async function generateBilingualSummary(title, rawText) {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    console.warn("[Gemini API] GEMINI_API_KEY is not set.");
-    return null;
-  }
-  const articleBody = rawText.slice(0, 3500);
-  const prompt = `You are a professional NFL analyst writing for passionate Japanese NFL fans.
-Analyze the following article carefully and provide a comprehensive, substantive Japanese summary directly describing the actual facts, tactical takeaways, roster moves, and player performances.
+var LENGTH_PLANS = {
+  article: { min: 350, max: 450, paragraphs: "2 or 3" },
+  brief: { min: 100, max: 220, paragraphs: "1 or 2" }
+};
+var MAX_SOURCE_CHARS = { article: 9e3, brief: 1200 };
+var META_PHRASES = /についての記事|を掲載して|を分析して(?:いる|います)|のレビュー|この記事では|本記事は|記事によると|と報じている記事/;
+var GLOSSARY = `- Out \u2192 \u6B20\u5834 / Doubtful \u2192 \u51FA\u5834\u306F\u53B3\u3057\u3044 / Questionable \u2192 \u51FA\u5834\u5FAE\u5999 / Limited (practice) \u2192 \u7DF4\u7FD2\u306B\u9650\u5B9A\u53C2\u52A0 / DNP \u2192 \u7DF4\u7FD2\u4E0D\u53C2\u52A0 / Full \u2192 \u5168\u4F53\u7DF4\u7FD2\u306B\u53C2\u52A0
+- Injured Reserve (IR) \u2192 \u6545\u969C\u8005\u30EA\u30B9\u30C8\uFF08IR\uFF09 / Practice Squad \u2192 \u30D7\u30E9\u30AF\u30C6\u30A3\u30B9\u30FB\u30B9\u30AF\u30EF\u30C3\u30C9 / PUP \u2192 PUP\u30EA\u30B9\u30C8 / Waived \u2192 \u30A6\u30A7\u30FC\u30D0\u30FC\u516C\u793A / Released \u2192 \u89E3\u96C7 / Signed \u2192 \u5951\u7D04
+- Positions stay as abbreviations: QB, RB, WR, TE, OL, DL, EDGE, LB, CB, S, K, P
+- Keep players' and coaches' names in their original English spelling (e.g. Patrick Mahomes). Team names may be written in katakana nicknames (e.g. \u30C1\u30FC\u30D5\u30B9, \u30DA\u30A4\u30C8\u30EA\u30AA\u30C3\u30C4).
+- Down & distance, yards, scores and records must stay as numbers exactly as written in the source (e.g. 3rd&7, 28\u30E4\u30FC\u30C9, 24-17, 6\u52DD3\u6557).`;
+async function resolveSummarySource(item) {
+  const articleText = await getOfficialArticleText(item).catch(() => void 0);
+  if (articleText) return { kind: "article", text: articleText.slice(0, MAX_SOURCE_CHARS.article) };
+  const brief = item.summary?.trim();
+  if (brief && brief.length >= 40) return { kind: "brief", text: brief.slice(0, MAX_SOURCE_CHARS.brief) };
+  return null;
+}
+function buildSummaryPrompt(title, source, feedback) {
+  const plan = LENGTH_PLANS[source.kind];
+  const sourceLabel = source.kind === "article" ? "Full article text" : "Short RSS description (the full article is not available)";
+  return `You are a professional NFL analyst writing for passionate Japanese NFL fans.
+Write a Japanese summary of the article below.
 
-[Critical Rules]
-- Target length: 350 to 450 Japanese characters.
-- DO NOT write meta-introductions or table-of-contents phrases such as "\u301C\u306B\u3064\u3044\u3066\u306E\u8A18\u4E8B", "\u301C\u3092\u63B2\u8F09\u3057\u3066\u3044\u308B", "\u301C\u3092\u5206\u6790\u3057\u3066\u3044\u308B", or "\u301C\u306E\u30EC\u30D3\u30E5\u30FC".
-- Directly describe WHAT happened, WHO performed well/poorly, tactical adjustments made, and key takeaways.
-- Provide concrete substance, player names, or strategic context.
-- [Formatting] Break the summary into 2 or 3 distinct paragraphs based on topic or context, separated by a blank line (double newline: \\n\\n). DO NOT output a single continuous block of text. Avoid bullet points; use cohesive prose.
+[Accuracy rules \u2014 most important]
+- Use ONLY facts stated in the source text. Never add statistics, quotes, injuries, scores, dates or opinions that are not in the source, and never guess.
+- If the source is short, write a short summary. Do not pad it with general background or speculation.
+- Keep every number, player name and team exactly as in the source.
 
+[Content rules]
+- Lead with the most important news (who / what / result), then supporting details, then the impact or what comes next if the source states it.
+- DO NOT write meta-introductions or table-of-contents phrases such as "\u301C\u306B\u3064\u3044\u3066\u306E\u8A18\u4E8B", "\u301C\u3092\u63B2\u8F09\u3057\u3066\u3044\u308B", "\u301C\u3092\u5206\u6790\u3057\u3066\u3044\u308B", "\u3053\u306E\u8A18\u4E8B\u3067\u306F" or "\u301C\u306E\u30EC\u30D3\u30E5\u30FC". Describe the facts directly.
+
+[Terminology]
+${GLOSSARY}
+
+[Format]
+- Length: ${plan.min} to ${plan.max} Japanese characters.
+- ${plan.paragraphs} paragraphs separated by a blank line (\\n\\n). Cohesive prose, no bullet points, no headings.
+- Natural Japanese in the polite-neutral news style (\u3067\u3042\u308B\u8ABF or \u3067\u3059\u30FB\u307E\u3059\u8ABF, but consistent).
+${feedback ? `
+[Fix the previous attempt]
+${feedback}
+` : ""}
 Article Title: ${title}
-Article Body:
-${articleBody}`;
+${sourceLabel}:
+${source.text}`;
+}
+function checkSummaryQuality(summary, kind) {
+  const plan = LENGTH_PLANS[kind];
+  const text4 = summary.trim();
+  const japaneseChars = (text4.match(/[぀-ヿ一-鿿]/g) ?? []).length;
+  if (japaneseChars < text4.length * 0.3) return "The summary must be written in Japanese.";
+  if (META_PHRASES.test(text4)) return "Remove meta phrases that describe the article itself; state the facts directly.";
+  if (text4.length < plan.min * 0.6) return `The summary is too short. Write about ${plan.min} to ${plan.max} Japanese characters using only facts from the source.`;
+  if (text4.length > plan.max * 1.5) return `The summary is too long. Keep it within ${plan.max} Japanese characters.`;
+  return null;
+}
+async function requestGeminiSummary(apiKey, prompt, kind) {
   const model = "gemini-3.6-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -2399,6 +2474,7 @@ ${articleBody}`;
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(45e3),
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
@@ -2408,16 +2484,17 @@ ${articleBody}`;
               properties: {
                 japaneseSummary: {
                   type: "STRING",
-                  description: "350\u301C450\u5B57\u3067\u3001\u6587\u8108\u3054\u3068\u306B2\u301C3\u3064\u306E\u6BB5\u843D\uFF08\u7A7A\u884C\u533A\u5207\u308A\uFF09\u306B\u5206\u3051\u305F\u5177\u4F53\u7684\u306A\u4E8B\u5B9F\u30FB\u5206\u6790\u30FB\u8A66\u5408\u5C55\u958B\u3092\u8A18\u8FF0\u3057\u305F\u65E5\u672C\u8A9E\u8981\u7D04"
+                  description: kind === "article" ? "\u8A18\u4E8B\u672C\u6587\u306E\u4E8B\u5B9F\u3060\u3051\u3067\u66F8\u3044\u305F350\u301C450\u5B57\u306E\u65E5\u672C\u8A9E\u8981\u7D04\u30022\u301C3\u6BB5\u843D\uFF08\u7A7A\u884C\u533A\u5207\u308A\uFF09" : "\u7D39\u4ECB\u6587\u306E\u4E8B\u5B9F\u3060\u3051\u3067\u66F8\u3044\u305F100\u301C220\u5B57\u306E\u65E5\u672C\u8A9E\u8981\u7D04\u30021\u301C2\u6BB5\u843D\uFF08\u7A7A\u884C\u533A\u5207\u308A\uFF09"
                 }
               },
               required: ["japaneseSummary"]
             },
             temperature: 0.2,
-            maxOutputTokens: 800,
-            // 思考プロセスの待機時間をゼロにして即座に出力を開始
+            // 思考に使うトークンも含むため余裕を持たせる
+            maxOutputTokens: 2048,
+            // 少しだけ考えさせて、事実の取り違えや抜けを減らす
             thinkingConfig: {
-              thinkingBudget: 0
+              thinkingBudget: 512
             }
           }
         })
@@ -2433,7 +2510,8 @@ ${articleBody}`;
         return null;
       }
       const data = await response.json();
-      const contentText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const parts = data?.candidates?.[0]?.content?.parts ?? [];
+      const contentText = parts.filter((part) => !part.thought && part.text).map((part) => part.text).join("");
       if (!contentText) return null;
       let cleaned = contentText.trim();
       if (cleaned.startsWith("```json")) {
@@ -2442,19 +2520,30 @@ ${articleBody}`;
         cleaned = cleaned.replace(/^```\s*/, "").replace(/\s*```$/, "");
       }
       const parsed = JSON.parse(cleaned);
-      return {
-        japaneseSummary: parsed.japaneseSummary?.trim() || "",
-        englishSummary: ""
-      };
+      return parsed.japaneseSummary?.trim() || null;
     } catch (error) {
       console.warn(`[Gemini API] Error on attempt ${attempt}:`, error instanceof Error ? error.message : error);
     }
   }
   return null;
 }
-
-// shared/newsSummaryFeature.ts
-var NEWS_SUMMARIES_ENABLED = true;
+async function generateBilingualSummary(item) {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    console.warn("[Gemini API] GEMINI_API_KEY is not set.");
+    return null;
+  }
+  const source = await resolveSummarySource(item);
+  if (!source) return null;
+  let summary = await requestGeminiSummary(apiKey, buildSummaryPrompt(item.title, source), source.kind);
+  if (!summary) return null;
+  const problem = checkSummaryQuality(summary, source.kind);
+  if (problem) {
+    const retried = await requestGeminiSummary(apiKey, buildSummaryPrompt(item.title, source, problem), source.kind);
+    if (retried && !checkSummaryQuality(retried, source.kind)) summary = retried;
+  }
+  return { japaneseSummary: summary, englishSummary: "" };
+}
 
 // server/routers.ts
 import { z as z4 } from "zod";
@@ -5548,8 +5637,8 @@ async function prefetchUnsummarizedNews(items, limit = 5) {
       if (freshItem?.japaneseSummary) {
         continue;
       }
-      const textToSummarize = item.summary || item.title;
-      const result = await generateBilingualSummary(item.title, textToSummarize);
+      if (!freshItem) continue;
+      const result = await generateBilingualSummary(freshItem);
       if (result?.japaneseSummary) {
         await saveOfficialFeedJapaneseSummary(item.id, result.japaneseSummary);
       }
@@ -5596,8 +5685,7 @@ var appRouter = router({
         return { itemId: item.id, summary: item.japaneseSummary, generated: true };
       }
       try {
-        const textToSummarize = item.summary || item.title;
-        const result = await generateBilingualSummary(item.title, textToSummarize);
+        const result = await generateBilingualSummary(item);
         if (result?.japaneseSummary) {
           await saveOfficialFeedJapaneseSummary(item.id, result.japaneseSummary);
           return { itemId: item.id, summary: result.japaneseSummary, generated: true };
@@ -5613,8 +5701,7 @@ var appRouter = router({
       if (!item) throw new Error("Official news item was not found");
       if (item.englishSummary) return { itemId: item.id, summary: item.englishSummary, generated: true };
       try {
-        const textToSummarize = item.summary || item.title;
-        const result = await generateBilingualSummary(item.title, textToSummarize);
+        const result = await generateBilingualSummary(item);
         if (result?.englishSummary) {
           await saveOfficialFeedEnglishSummary(item.id, result.englishSummary);
           return { itemId: item.id, summary: result.englishSummary, generated: true };
