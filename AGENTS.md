@@ -30,7 +30,7 @@
 | DBの表の定義 | `drizzle/schema.ts`（読み書きは `server/db.ts`） |
 | 日程・スコア・順位の取得 | `server/officialLeagueData.ts`（スコア・順位）、`server/officialTeamData.ts`（チーム別日程・ロスター） |
 | ニュース・負傷者・出場可否 | `server/officialFeeds.ts`、`server/externalTeamNews.ts`、`server/pftAvailability.ts` |
-| AI要約 | `server/geminiSummary.ts`（Gemini。`server/newsJapaneseSummary.ts` は旧Manus経由） |
+| AI要約 | `server/geminiSummary.ts`（Gemini。公式記事は本文を一時取得して要約。本文取得は `server/newsJapaneseSummary.ts` の `getOfficialArticleText`） |
 | ハイライト動画 | `server/nflGameHighlights.ts`（YouTube Data API で照合） |
 | シーズン年の判定 | `shared/season.ts` の `nflSeasonFor()`（**7月1日に翌シーズンへ切り替わる**） |
 | 自動更新 | `.github/workflows/auto-update.yml`（3時間おき）、`highlights.yml`（試合日に毎時）、`ci.yml`（PR時） |
@@ -47,6 +47,7 @@
 - DBの表の形を変えたら、人が確認して手動で `pnpm run db:push` を実行する（自動実行しない）。
 - NFL公式ページの解析は、まずURLの形式で判定する（例: 試合URLの `-pre-N` / `-reg-N` / `-post-N`）。ページ内のナビの文言を拾うと誤判定するため。
 - **キックオフ時刻の秒が59のものは「仮の時刻」**（`shared/kickoff.ts` の `isEstimatedKickoff`）。NFL公式の日程ページは試合が始まると時刻が消えるため、確定時刻を仮の時刻で上書きしない（`server/officialKickoffs.ts`）。仮の時刻を画面に確定時刻として出したり、ネタバレ防止の基準にしたりしない。
+- **AI要約は記事にある事実だけで書かせる。** NFL公式・チーム公式は本文を一時的に読んで要約し、本文はDBに保存しない。PFT・CBS・ローカル紙は本文を取得せず、RSSの紹介文だけで短く要約する（水増ししない）。例外として、要約時の本文取得は Render 側で1記事1回だけ行う（要約はDBに保存され再取得しない）。
 - プレーオフの週表示は `WILD CARD` / `DIVISIONAL` / `CONF CHAMP` / `SUPER BOWL`。
 - 型エラーは0件を保つ（`pnpm check`）。テストは vitest（`pnpm test`）。既存の失敗テストが34件（8ファイル、主に古いUIの監査テスト）あるが、その機能を触るときに直す。**新しく失敗を増やさない。テストを消したり飛ばしたりして通すのも禁止。**
 - コメント・コミットメッセージ・PR本文は日本語。周りのコードの書き方に合わせる。

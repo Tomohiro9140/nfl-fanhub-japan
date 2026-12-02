@@ -1,27 +1,26 @@
 # HANDOFF.md — シフト申し送り（毎回上書き）
-最終更新: 2026-11-16 / Claude
+最終更新: 2026-12-02 / Claude
 
 ## 現在作業中の機能と背景
-- 作業中の機能はない。直近は「試合中にキックオフ時刻が仮の時刻に書き換わり、ネタバレ防止が効かなくなる不具合」を直した。
-- 背景: NFL公式の日程ページは、試合が始まるとその試合のカードから開始時刻が消える。以前はそのとき「その週の日曜18:00:59Z」の仮の時刻で上書きしていた（2026 Week 10 のドイツ開催 NE@DET で発生。実際は14:30Z）。
+- 作業中の機能はない。直近は「記事のAI要約の精度向上」をした。
+- 背景: これまでの Gemini 要約は、タイトルとRSSの短い紹介文（最大560字）だけから350〜450字を書かせていたため、一般論での水増しや推測が入りやすかった。
 
 ## このシフトで完了したこと
-- `shared/kickoff.ts`（新規）: 秒59＝仮の時刻の判定 `isEstimatedKickoff`。
-- `server/officialKickoffs.ts`（新規）: 確定時刻を仮の時刻で上書きしない `preserveKnownKickoffs`、ESPN から確定時刻を補う `fetchEspnWeekKickoffs` / `planKickoffRepairs`。
-- `server/db.ts`: `replaceOfficialGamesForTeam` で確定時刻を保持。`repairEstimatedOfficialGameKickoffs` を追加。
-- `server/officialLeagueData.ts`: 順位・スコア更新（自動更新の Step 2、毎回実行）で仮の時刻を ESPN の時刻に直す。
-- `server/officialTeamData.ts`: 日付しか読めないときも仮の時刻（秒59）にする。
-- `client/src/components/OfficialTeamFeed.tsx`: 仮の時刻しかない試合は、4日前からネタバレ防止を効かせる。
-- `client/src/components/OfficialGameExperience.tsx`: 仮の時刻のときは「日時確認中」と表示し、カウントダウンを出さない。
-- テスト: `server/officialKickoffs.test.ts`、`client/src/components/spoilerKickoff.test.ts`。
+- `server/geminiSummary.ts`: 書き直し。
+  - NFL公式・チーム公式は本文を一時取得して要約（`getOfficialArticleText` を再利用。本文は保存しない）。PFT/CBS/ローカルや取得失敗時はRSSの紹介文で100〜220字に短く要約。
+  - 指示に「記事にない事実を足さない」、NFL用語の訳語表（Out＝欠場など）を追加。思考時間を少し付与（thinkingBudget 512）。
+  - 品質チェック（`checkSummaryQuality`：日本語か、「この記事では」等の中身のない表現、極端な長さ）に引っかかったら理由を伝えて1回だけ作り直す。
+- `server/routers.ts`: 要約の呼び出し3か所を記事データごと渡す形に変更。
+- テスト: `server/geminiSummary.test.ts`（7件）。
+- ユーザーの判断: 要約の文章の形は今のまま（段落の文章）。既存の要約は作り直さない（新しく作る要約から新方式）。
 
 ## 次のシフトでやること
 - 急ぎの追加作業はない。ユーザーの新しい依頼を優先する。
-- **11/26（サンクスギビング）前後**: 木曜の3試合（GB@LAR は水曜夜）で、試合中もキックオフ時刻が変わらず、ネタバレ防止が効くか確認する。自動更新 Step 2 のログの `kickoffRepairs` も見る。
+- 新しく作られた要約の質をユーザーと一緒に確認し、必要なら `buildSummaryPrompt` の指示や長さを調整する。
 - **2027年1月上旬（Week 18 終了後）**: プレーオフ進出チームのトップページに次の試合が出るか確認。出なければ `server/officialTeamData.ts` の `parseNFLLeagueSchedulePage` を、実際の各ラウンドのページ形式を確かめてから補う。
 - **2027年6月中**: `docs/season-operations.md` の「6月中」の作業。
 
 ## 注意点
 - 既存の失敗テストは34件（8ファイル）。新しい失敗を増やさない。
+- vitest の `vi.fn().mockRejectedValue` は、コード側で catch しても失敗扱いになることがある。失敗を再現するテストは普通の関数で差し替える（`server/geminiSummary.test.ts` 参照）。
 - 外部ページの形式を調べるときは、作業ブランチへの push でだけ動く一時的な Actions を使い、調査後に削除する。
-- GitHubの定期実行は予定より少ないことがある。

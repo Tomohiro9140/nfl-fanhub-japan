@@ -56,8 +56,8 @@ async function prefetchUnsummarizedNews(
         continue;
       }
 
-      const textToSummarize = item.summary || item.title;
-      const result = await generateBilingualSummary(item.title, textToSummarize);
+      if (!freshItem) continue;
+      const result = await generateBilingualSummary(freshItem);
       if (result?.japaneseSummary) {
         await saveOfficialFeedJapaneseSummary(item.id, result.japaneseSummary);
       }
@@ -113,8 +113,7 @@ export const appRouter = router({
       }
 
       try {
-        const textToSummarize = item.summary || item.title;
-        const result = await generateBilingualSummary(item.title, textToSummarize);
+        const result = await generateBilingualSummary(item);
         if (result?.japaneseSummary) {
           await saveOfficialFeedJapaneseSummary(item.id, result.japaneseSummary);
           return { itemId: item.id, summary: result.japaneseSummary, generated: true };
@@ -131,8 +130,7 @@ export const appRouter = router({
       if (item.englishSummary) return { itemId: item.id, summary: item.englishSummary, generated: true };
 
       try {
-        const textToSummarize = item.summary || item.title;
-        const result = await generateBilingualSummary(item.title, textToSummarize);
+        const result = await generateBilingualSummary(item);
         if (result?.englishSummary) {
           await saveOfficialFeedEnglishSummary(item.id, result.englishSummary);
           return { itemId: item.id, summary: result.englishSummary, generated: true };
