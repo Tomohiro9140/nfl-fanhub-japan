@@ -382,9 +382,10 @@ export async function getOfficialTeamSnapshot(teamCode: string, skipGameUrl?: st
     if (!game) return undefined;
     const scoreboard = await db.select().from(officialScoreboardGames)
       .where(and(eq(officialScoreboardGames.awayTeamCode, game.homeAway === "away" ? teamCode : game.opponentCode), eq(officialScoreboardGames.homeTeamCode, game.homeAway === "away" ? game.opponentCode : teamCode)))
-      .orderBy(desc(officialScoreboardGames.fetchedAt)).limit(1);
-    const score = scoreboard[0];
-    return { ...attachOfficialScore(game, scoreboard), gameDate: score?.gameDate ?? null, finishedAt: score?.finalRecordedAt ?? null };
+      .orderBy(desc(officialScoreboardGames.fetchedAt)).limit(8);
+    // プレーオフではレギュラーシーズンと同じ組み合わせ（同じホーム・アウェー）の再戦があるので、週（ラウンド）が合う結果だけを使う
+    const score = findOfficialScoreForGame(scoreboard, game);
+    return { ...attachOfficialScore(game, score ? [score] : []), gameDate: score?.gameDate ?? null, finishedAt: score?.finalRecordedAt ?? null };
   };
   const [activeWithScore, scheduledWithScore, ...recentWithScores] = await Promise.all([scoreFor(activeGame), scoreFor(scheduledGame), ...recentlyFinishedGames.map(scoreFor)]);
   const completedScoreboardGames = completedScoreboardRows

@@ -5,7 +5,7 @@ import { getOfficialScoreboardKickoffTimes, hasOfficialScorePulseWindow, repairE
 import { fetchEspnWeekKickoffs } from "./officialKickoffs";
 import { refreshOfficialGameHighlights } from "./nflGameHighlights";
 import { refreshOfficialNflInactives } from "./officialFeeds";
-import { TEAM_NAMES } from "./officialTeamData";
+import { postseasonRoundLabel, TEAM_NAMES } from "./officialTeamData";
 
 const officialScheduleUrl = "https://www.nfl.com/schedules";
 
@@ -85,14 +85,6 @@ export function parseNFLStandingsPage(html: string, season: number, sourceUrl: s
   });
 }
 
-/** NFL公式の試合URL末尾 "-post-N" とラウンド名の対応（2025シーズンのページで確認） */
-const POSTSEASON_ROUND_LABELS: Record<string, string> = {
-  "1": "WILD CARD",
-  "2": "DIVISIONAL",
-  "3": "CONF CHAMP",
-  "4": "SUPER BOWL",
-};
-
 export function officialPostseasonScoreUrls(season: number) {
   return ["wild-card-weekend", "divisional-playoffs", "conference-championships", "super-bowl-sunday"].map(
     (slug) => `https://www.nfl.com/schedules/${season}/by-week/${slug}`
@@ -102,7 +94,7 @@ export function officialPostseasonScoreUrls(season: number) {
 function phaseAndWeek(html: string, gamePath?: string) {
   // ページ内のナビゲーションに "PRESEASON WEEK 1" などが含まれるため、まずURLの形式で判定する
   const postseasonFromPath = gamePath?.match(/-post-(\d+)/i)?.[1];
-  if (postseasonFromPath) return { seasonPhase: "postseason" as const, weekLabel: POSTSEASON_ROUND_LABELS[postseasonFromPath] ?? `POSTSEASON ${postseasonFromPath}` };
+  if (postseasonFromPath) return { seasonPhase: "postseason" as const, weekLabel: postseasonRoundLabel(postseasonFromPath) };
   const preseasonFromPath = gamePath?.match(/-pre-(\d+)/i)?.[1];
   if (preseasonFromPath) return { seasonPhase: "preseason" as const, weekLabel: `PRESEASON WEEK ${preseasonFromPath}` };
   const regularFromPath = gamePath?.match(/-reg-(\d+)/i)?.[1];
