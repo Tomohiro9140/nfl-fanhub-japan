@@ -78,6 +78,18 @@ function phaseFor(kickoffAt: Date, sourceText: string) {
   return "regular" as const;
 }
 
+/** NFL公式の試合URL末尾 "-post-N" とラウンド名の対応（2025シーズンのページで確認） */
+export const POSTSEASON_ROUND_LABELS: Record<string, string> = {
+  "1": "WILD CARD",
+  "2": "DIVISIONAL",
+  "3": "CONF CHAMP",
+  "4": "SUPER BOWL",
+};
+
+export function postseasonRoundLabel(round: string | number) {
+  return POSTSEASON_ROUND_LABELS[String(round)] ?? `POSTSEASON ${round}`;
+}
+
 export function fallbackWeekLabel(kickoffAt: Date, seasonPhase: "preseason" | "regular" | "postseason") {
   if (seasonPhase === "postseason") return null;
   const season = kickoffAt.getUTCFullYear();
@@ -118,7 +130,7 @@ export function parseOfficialSchedulePage(html: string, teamCode: string, source
 }
 
 /** カード内の属性、テキストの日付表記、または週番号からキックオフ日時を解決する */
-function resolveCardKickoff(card: string, weekNum: number | null, season: number, isPreseason: boolean): Date | undefined {
+function resolveCardKickoff(card: string, weekNum: number | null, season: number, isPreseason: boolean, postseasonRound: number | null = null): Date | undefined {
   const isExplicitTbd = /\bTBD\b/i.test(card);
 
   // 1. 属性値からの抽出
@@ -132,7 +144,7 @@ function resolveCardKickoff(card: string, weekNum: number | null, season: number
   }
 
   // 2. テキストの日付（Aug を含む全月に対応）
-  const dateMatch = card.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})\b/i);
+  const dateMatch = card.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/i);
   if (dateMatch) {
     const monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     const monthIdx = monthNames.findIndex((m) => dateMatch[1].toLowerCase().startsWith(m));
@@ -150,9 +162,16 @@ function resolveCardKickoff(card: string, weekNum: number | null, season: number
     return new Date(preWeek1Sunday.getTime() + ((weekNum ?? 1) - 1) * 7 * 24 * 60 * 60 * 1_000);
   }
 
+  const week1Sunday = new Date(Date.UTC(season, 8, 13, 18, 0, 59)); // 9月中旬
+  const weekMs = 7 * 24 * 60 * 60 * 1_000;
+  if (postseasonRound) {
+    // Week 18 の翌週から1ラウンドずつ。スーパーボウルの前は1週空く
+    const weeksAfterWeek18 = postseasonRound + (postseasonRound >= 4 ? 1 : 0);
+    return new Date(week1Sunday.getTime() + (17 + weeksAfterWeek18) * weekMs);
+  }
+
   if (weekNum && weekNum >= 1 && weekNum <= 18) {
-    const week1Sunday = new Date(Date.UTC(season, 8, 13, 18, 0, 59)); // 9月中旬
-    return new Date(week1Sunday.getTime() + (weekNum - 1) * 7 * 24 * 60 * 60 * 1_000);
+    return new Date(week1Sunday.getTime() + (weekNum - 1) * weekMs);
   }
 
   return undefined;
@@ -165,6 +184,8 @@ export function parseNFLLeagueSchedulePage(html: string, teamCode: string, sourc
   const season = currentSeason();
   const games: InsertOfficialGame[] = [];
   const weekHeaders = Array.from(html.matchAll(/<h[2-4][^>]*>\s*(?:(Preseason)\s+)?Week\s+(\d+)\s*<\/h[2-4]>/gi));
+  // ページは「PRE SEASON / REGULAR SEASON / POST SEASON」の区分ごとに Week 1, 2… と並ぶ（プレーオフも "Week 2" などと書かれる）
+  const sectionHeaders = Array.from(html.matchAll(/<h2[^>]*>\s*(PRE|REGULAR|POST)\s*SEASON\s*<\/h2>/gi));
   const cardMatches = Array.from(html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi));
 
   for (const match of cardMatches) {
@@ -188,12 +209,18 @@ export function parseNFLLeagueSchedulePage(html: string, teamCode: string, sourc
     const inlineWeek = plain.match(/(?:Preseason\s+)?Week\s+(\d+)/i)?.[1];
     const resolvedWeekStr = headerMatch?.[2] ?? inlineWeek;
     const weekNum = resolvedWeekStr ? Number.parseInt(resolvedWeekStr, 10) : null;
-    const isPreseason = Boolean(headerMatch?.[1]) || /pre\s*season|\bPRE\b/i.test(card);
+    // 区分はまず試合URLの形式（-pre-N / -reg-N / -post-N）で判定し、なければ区分の見出しで判定する
+    const gamePathPhase = card.match(/href="[^"]*\/games\/[^"]*-(pre|reg|post)-(\d+)"/i);
+    const section = sectionHeaders.filter((header) => (header.index ?? -1) <= (match.index ?? -1)).at(-1)?.[1]?.toUpperCase();
+    const phaseCode = gamePathPhase?.[1]?.toLowerCase() ?? (section === "POST" ? "post" : section === "PRE" ? "pre" : section === "REGULAR" ? "reg" : null);
+    const isPostseason = phaseCode === "post";
+    const isPreseason = phaseCode ? phaseCode === "pre" : Boolean(headerMatch?.[1]) || /pre\s*season|\bPRE\b/i.test(card);
+    const postseasonRound = isPostseason ? Number.parseInt(gamePathPhase?.[2] ?? resolvedWeekStr ?? "", 10) || null : null;
 
-    const kickoffAt = resolveCardKickoff(card, weekNum, season, isPreseason);
+    const kickoffAt = resolveCardKickoff(card, isPostseason ? null : weekNum, season, isPreseason, postseasonRound);
     if (!kickoffAt) continue;
 
-    const seasonPhase = isPreseason ? "preseason" : phaseFor(kickoffAt, card);
+    const seasonPhase = isPostseason ? "postseason" : isPreseason ? "preseason" : phaseCode === "reg" ? "regular" : phaseFor(kickoffAt, card);
 
     let homeAway: "home" | "away" | null = null;
     if (new RegExp(`${teamNickname}\\s+(?:at|@)\\s+${oppNickname}`, "i").test(plain) || new RegExp(`@\\s*${oppNickname}`, "i").test(plain)) {
@@ -214,9 +241,11 @@ export function parseNFLLeagueSchedulePage(html: string, teamCode: string, sourc
       }
     }
 
-    const weekLabel = weekNum
-      ? isPreseason ? `PRESEASON WEEK ${weekNum}` : `WEEK ${weekNum}`
-      : fallbackWeekLabel(kickoffAt, seasonPhase);
+    const weekLabel = isPostseason
+      ? postseasonRound ? postseasonRoundLabel(postseasonRound) : null
+      : weekNum
+        ? isPreseason ? `PRESEASON WEEK ${weekNum}` : `WEEK ${weekNum}`
+        : fallbackWeekLabel(kickoffAt, seasonPhase);
 
     const venue = text(card.match(/(?:venue|stadium|location)[^>]*>([\s\S]*?)<\//i)?.[1] ?? "") || null;
     const broadcast = plain.match(/\b(CBS|FOX|NBC|ESPN|NFLN|PRIME|NETFLIX)\b/i)?.[0] ?? null;
