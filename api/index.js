@@ -819,9 +819,9 @@ async function getOfficialTeamSnapshot(teamCode, skipGameUrl, forceLastGame = fa
   const scheduledGame = scheduledGameRows.find((game) => !isGameCompleted(game)) ?? scheduledGameRows[0];
   const scoreFor = async (game) => {
     if (!game) return void 0;
-    const scoreboard = await db.select().from(officialScoreboardGames).where(and(eq(officialScoreboardGames.awayTeamCode, game.homeAway === "away" ? teamCode : game.opponentCode), eq(officialScoreboardGames.homeTeamCode, game.homeAway === "away" ? game.opponentCode : teamCode))).orderBy(desc(officialScoreboardGames.fetchedAt)).limit(1);
-    const score = scoreboard[0];
-    return { ...attachOfficialScore(game, scoreboard), gameDate: score?.gameDate ?? null, finishedAt: score?.finalRecordedAt ?? null };
+    const scoreboard = await db.select().from(officialScoreboardGames).where(and(eq(officialScoreboardGames.awayTeamCode, game.homeAway === "away" ? teamCode : game.opponentCode), eq(officialScoreboardGames.homeTeamCode, game.homeAway === "away" ? game.opponentCode : teamCode))).orderBy(desc(officialScoreboardGames.fetchedAt)).limit(8);
+    const score = findOfficialScoreForGame(scoreboard, game);
+    return { ...attachOfficialScore(game, score ? [score] : []), gameDate: score?.gameDate ?? null, finishedAt: score?.finalRecordedAt ?? null };
   };
   const [activeWithScore, scheduledWithScore, ...recentWithScores] = await Promise.all([scoreFor(activeGame), scoreFor(scheduledGame), ...recentlyFinishedGames.map(scoreFor)]);
   const completedScoreboardGames = completedScoreboardRows.filter((score) => (score.awayTeamCode === teamCode || score.homeTeamCode === teamCode) && isOfficialFinal(score));
@@ -1743,6 +1743,15 @@ function phaseFor(kickoffAt, sourceText) {
   if (/post\s*season|playoff/i.test(sourceText)) return "postseason";
   return "regular";
 }
+var POSTSEASON_ROUND_LABELS = {
+  "1": "WILD CARD",
+  "2": "DIVISIONAL",
+  "3": "CONF CHAMP",
+  "4": "SUPER BOWL"
+};
+function postseasonRoundLabel(round) {
+  return POSTSEASON_ROUND_LABELS[String(round)] ?? `POSTSEASON ${round}`;
+}
 function fallbackWeekLabel(kickoffAt, seasonPhase) {
   if (seasonPhase === "postseason") return null;
   const season = kickoffAt.getUTCFullYear();
@@ -1779,7 +1788,7 @@ function parseOfficialSchedulePage(html, teamCode, sourceUrl) {
   }
   return games;
 }
-function resolveCardKickoff(card, weekNum, season, isPreseason) {
+function resolveCardKickoff(card, weekNum, season, isPreseason, postseasonRound = null) {
   const isExplicitTbd = /\bTBD\b/i.test(card);
   const kickoffValue = card.match(/(?:datetime|data-gametime|data-start-date|data-iso-time)="([^"]+)"/i)?.[1];
   if (kickoffValue) {
@@ -1789,7 +1798,7 @@ function resolveCardKickoff(card, weekNum, season, isPreseason) {
       return parsed;
     }
   }
-  const dateMatch = card.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})\b/i);
+  const dateMatch = card.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/i);
   if (dateMatch) {
     const monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     const monthIdx = monthNames.findIndex((m) => dateMatch[1].toLowerCase().startsWith(m));
@@ -1803,9 +1812,14 @@ function resolveCardKickoff(card, weekNum, season, isPreseason) {
     const preWeek1Sunday = new Date(Date.UTC(season, 7, 9, 18, 0, 59));
     return new Date(preWeek1Sunday.getTime() + ((weekNum ?? 1) - 1) * 7 * 24 * 60 * 60 * 1e3);
   }
+  const week1Sunday = new Date(Date.UTC(season, 8, 13, 18, 0, 59));
+  const weekMs = 7 * 24 * 60 * 60 * 1e3;
+  if (postseasonRound) {
+    const weeksAfterWeek18 = postseasonRound + (postseasonRound >= 4 ? 1 : 0);
+    return new Date(week1Sunday.getTime() + (17 + weeksAfterWeek18) * weekMs);
+  }
   if (weekNum && weekNum >= 1 && weekNum <= 18) {
-    const week1Sunday = new Date(Date.UTC(season, 8, 13, 18, 0, 59));
-    return new Date(week1Sunday.getTime() + (weekNum - 1) * 7 * 24 * 60 * 60 * 1e3);
+    return new Date(week1Sunday.getTime() + (weekNum - 1) * weekMs);
   }
   return void 0;
 }
@@ -1816,6 +1830,7 @@ function parseNFLLeagueSchedulePage(html, teamCode, sourceUrl) {
   const season = currentSeason();
   const games = [];
   const weekHeaders = Array.from(html.matchAll(/<h[2-4][^>]*>\s*(?:(Preseason)\s+)?Week\s+(\d+)\s*<\/h[2-4]>/gi));
+  const sectionHeaders = Array.from(html.matchAll(/<h2[^>]*>\s*(PRE|REGULAR|POST)\s*SEASON\s*<\/h2>/gi));
   const cardMatches = Array.from(html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi));
   for (const match of cardMatches) {
     const card = match[0];
@@ -1835,10 +1850,15 @@ function parseNFLLeagueSchedulePage(html, teamCode, sourceUrl) {
     const inlineWeek = plain.match(/(?:Preseason\s+)?Week\s+(\d+)/i)?.[1];
     const resolvedWeekStr = headerMatch?.[2] ?? inlineWeek;
     const weekNum = resolvedWeekStr ? Number.parseInt(resolvedWeekStr, 10) : null;
-    const isPreseason = Boolean(headerMatch?.[1]) || /pre\s*season|\bPRE\b/i.test(card);
-    const kickoffAt = resolveCardKickoff(card, weekNum, season, isPreseason);
+    const gamePathPhase = card.match(/href="[^"]*\/games\/[^"]*-(pre|reg|post)-(\d+)"/i);
+    const section = sectionHeaders.filter((header) => (header.index ?? -1) <= (match.index ?? -1)).at(-1)?.[1]?.toUpperCase();
+    const phaseCode = gamePathPhase?.[1]?.toLowerCase() ?? (section === "POST" ? "post" : section === "PRE" ? "pre" : section === "REGULAR" ? "reg" : null);
+    const isPostseason = phaseCode === "post";
+    const isPreseason = phaseCode ? phaseCode === "pre" : Boolean(headerMatch?.[1]) || /pre\s*season|\bPRE\b/i.test(card);
+    const postseasonRound = isPostseason ? Number.parseInt(gamePathPhase?.[2] ?? resolvedWeekStr ?? "", 10) || null : null;
+    const kickoffAt = resolveCardKickoff(card, isPostseason ? null : weekNum, season, isPreseason, postseasonRound);
     if (!kickoffAt) continue;
-    const seasonPhase = isPreseason ? "preseason" : phaseFor(kickoffAt, card);
+    const seasonPhase = isPostseason ? "postseason" : isPreseason ? "preseason" : phaseCode === "reg" ? "regular" : phaseFor(kickoffAt, card);
     let homeAway = null;
     if (new RegExp(`${teamNickname}\\s+(?:at|@)\\s+${oppNickname}`, "i").test(plain) || new RegExp(`@\\s*${oppNickname}`, "i").test(plain)) {
       homeAway = "away";
@@ -1857,7 +1877,7 @@ function parseNFLLeagueSchedulePage(html, teamCode, sourceUrl) {
         homeAway = "home";
       }
     }
-    const weekLabel = weekNum ? isPreseason ? `PRESEASON WEEK ${weekNum}` : `WEEK ${weekNum}` : fallbackWeekLabel(kickoffAt, seasonPhase);
+    const weekLabel = isPostseason ? postseasonRound ? postseasonRoundLabel(postseasonRound) : null : weekNum ? isPreseason ? `PRESEASON WEEK ${weekNum}` : `WEEK ${weekNum}` : fallbackWeekLabel(kickoffAt, seasonPhase);
     const venue = text2(card.match(/(?:venue|stadium|location)[^>]*>([\s\S]*?)<\//i)?.[1] ?? "") || null;
     const broadcast = plain.match(/\b(CBS|FOX|NBC|ESPN|NFLN|PRIME|NETFLIX)\b/i)?.[0] ?? null;
     const entry = gameEntry(teamCode, oppCode, homeAway, kickoffAt, seasonPhase, weekLabel, venue, broadcast, sourceUrl);
@@ -6299,12 +6319,6 @@ function parseNFLStandingsPage(html, season, sourceUrl) {
     }];
   });
 }
-var POSTSEASON_ROUND_LABELS = {
-  "1": "WILD CARD",
-  "2": "DIVISIONAL",
-  "3": "CONF CHAMP",
-  "4": "SUPER BOWL"
-};
 function officialPostseasonScoreUrls(season) {
   return ["wild-card-weekend", "divisional-playoffs", "conference-championships", "super-bowl-sunday"].map(
     (slug) => `https://www.nfl.com/schedules/${season}/by-week/${slug}`
@@ -6312,7 +6326,7 @@ function officialPostseasonScoreUrls(season) {
 }
 function phaseAndWeek(html, gamePath) {
   const postseasonFromPath = gamePath?.match(/-post-(\d+)/i)?.[1];
-  if (postseasonFromPath) return { seasonPhase: "postseason", weekLabel: POSTSEASON_ROUND_LABELS[postseasonFromPath] ?? `POSTSEASON ${postseasonFromPath}` };
+  if (postseasonFromPath) return { seasonPhase: "postseason", weekLabel: postseasonRoundLabel(postseasonFromPath) };
   const preseasonFromPath = gamePath?.match(/-pre-(\d+)/i)?.[1];
   if (preseasonFromPath) return { seasonPhase: "preseason", weekLabel: `PRESEASON WEEK ${preseasonFromPath}` };
   const regularFromPath = gamePath?.match(/-reg-(\d+)/i)?.[1];
