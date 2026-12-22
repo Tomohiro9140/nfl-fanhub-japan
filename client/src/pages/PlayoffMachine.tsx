@@ -4,6 +4,7 @@ import { EmbeddedAppNav } from "@/components/EmbeddedAppNav";
 import { PlayoffPredictionModal } from "@/components/PlayoffPredictionModal";
 import { trpc } from "@/lib/trpc";
 import { NFL_TEAMS } from "@/lib/tiebreaker/nflTeams";
+import { findEliminatedTeams } from "@/lib/tiebreaker/elimination";
 import { calculateAllStandings } from "@/lib/tiebreaker/playoffEngine";
 import { generateRootingGuide } from "@/lib/tiebreaker/rootingGuide";
 import { Conference, GameOutcome, PlayoffSeed, ScheduledGame } from "@/lib/tiebreaker/types";
@@ -396,24 +397,23 @@ export default function PlayoffMachine() {
   }, [playoffTeamCodes, allTeamRecords, games]);
 
   const { inTheHuntTeams, eliminatedTeams } = useMemo(() => {
+    const huntTeams = currentConfStandings?.inTheHunt ?? [];
     const seed7Wins = currentConfStandings?.wildCards?.[2]?.record.wins ?? 0;
-    const inTheHunt: PlayoffSeed[] = [];
-    const eliminated: PlayoffSeed[] = [];
-
-    for (const team of currentConfStandings?.inTheHunt ?? []) {
+    // 残り全勝しても今の7位の勝ち数に届かないチームは、計算するまでもなく敗退
+    const clearlyOut = huntTeams.filter((team) => {
       const played = team.record.wins + team.record.losses + team.record.ties;
-      const remainingGames = Math.max(0, 17 - played);
-      const maxPossibleWins = team.record.wins + remainingGames;
-
-      if (maxPossibleWins < seed7Wins) {
-        eliminated.push(team);
-      } else {
-        inTheHunt.push(team);
-      }
-    }
-
-    return { inTheHuntTeams: inTheHunt, eliminatedTeams: eliminated };
-  }, [currentConfStandings]);
+      return team.record.wins + Math.max(0, 17 - played) < seed7Wins;
+    }).map((team) => team.team);
+    // それ以外は残り試合の勝ち負けをタイブレーク込みで調べ、どうやっても7位以内に入れないチームを敗退とする
+    const eliminatedCodes = new Set([
+      ...clearlyOut,
+      ...findEliminatedTeams(activeConf, games, huntTeams.map((team) => team.team).filter((team) => !clearlyOut.includes(team))),
+    ]);
+    return {
+      inTheHuntTeams: huntTeams.filter((team) => !eliminatedCodes.has(team.team)),
+      eliminatedTeams: huntTeams.filter((team) => eliminatedCodes.has(team.team)),
+    };
+  }, [currentConfStandings, activeConf, games]);
 
   const rootingGuide = useMemo(
     () => generateRootingGuide(focusTeam, games, selectedWeek),
