@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getTeamByCode, nflTeams, type FavoriteTeam, type TeamBrand } from "@/lib/nflTeams";
+import { TacticsCard } from "@/components/TacticsCard";
 import { OfficialTeamFeed } from "@/components/OfficialTeamFeed";
 import { OfficialGameTicket, OfficialRosterMoveDigest, OfficialStatusRadar, type TeamSnapshot } from "@/components/OfficialGameExperience";
 import { OfficialLatestResults, OfficialLeagueDashboard, type LeagueDashboard } from "@/components/OfficialLeagueDashboard";
@@ -655,6 +656,7 @@ export default function Home() {
             spoilerMode={spoilerMode}
           />
         </div>
+        <TacticsCard />
       </main>
 
       {gameStatsUrl ? (
