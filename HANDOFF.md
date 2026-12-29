@@ -1,28 +1,25 @@
 # HANDOFF.md — シフト申し送り（毎回上書き）
-最終更新: 2026-12-08 / Claude
+最終更新: 2026-12-29 / Claude
 
 ## 現在作業中の機能と背景
-- 作業中の機能はない。直近は「記事のAI要約の精度向上」をした。
-- 背景: これまでの Gemini 要約は、タイトルとRSSの短い紹介文（最大560字）だけから350〜450字を書かせていたため、一般論での水増しや推測が入りやすかった。
+- 作業中の機能はない。直近は「NFL TACTICS（戦術辞典）を Fan Hub の `/tactics/` で公開」を完了した。
 
 ## このシフトで完了したこと
-- `server/geminiSummary.ts`: 書き直し。
-  - NFL公式・チーム公式は本文を一時取得して要約（`getOfficialArticleText` を再利用。本文は保存しない）。PFT/CBS/ローカルや取得失敗時はRSSの紹介文で100〜220字に短く要約。
-  - 指示に「記事にない事実を足さない」、NFL用語の訳語表（Out＝欠場など）を追加。思考時間を少し付与（thinkingBudget 512）。
-  - 品質チェック（`checkSummaryQuality`：日本語か、「この記事では」等の中身のない表現、極端な長さ）に引っかかったら理由を伝えて1回だけ作り直す。
-- `server/routers.ts`: 要約の呼び出し3か所を記事データごと渡す形に変更。
-- テスト: `server/geminiSummary.test.ts`（7件）。
-- ユーザーの判断: 要約の文章の形は今のまま（段落の文章）。既存の要約は作り直さない（新しく作る要約から新方式）。
+- Tactics（別リポジトリ `Tomohiro9140/nfl-play-tactics`）のデザインを Fan Hub に寄せ、https://nfl-fanhub.onrender.com/tactics/ で公開。メニューに「TACTICS」を追加。
+- 配信は `server/tacticsSite.ts`、ファイルは `tactics-site/`、入れ替えは `pnpm tactics:update`（手順は `AGENTS.md` の「NFL TACTICS の更新手順」）。今入っている版は Tactics の `c75f2aa`。
+- ユーザーの判断: トップページの「今日の用語」カードは入れない（Fan Hub の PR #21 はマージせずに閉じた）。
 
 ## 次のシフトでやること
 - 急ぎの追加作業はない。ユーザーの新しい依頼を優先する。
-- 新しく作られた要約の質をユーザーと一緒に確認し、必要なら `buildSummaryPrompt` の指示や長さを調整する。
-- **2027年1月中旬（ワイルドカード週）**: プレーオフ進出チームのトップページに次の試合（WILD CARD など）が出るか、試合後に結果とハイライトが出るかを確認する。
-  - 2026-12-08 に対応済み: by-team ページはプレーオフも「POST SEASON」の下に "Week 2" などで載るため、試合URLの `-post-N` と区分の見出しで判定するよう `parseNFLLeagueSchedulePage` を修正（2025シーズンの実ページで確認）。同じホーム・アウェーの再戦で前の試合の結果を付けないよう `getOfficialTeamSnapshot` の `scoreFor` も修正。
-  - 敗退したチームは、翌シーズンの日程が入るまで最後の試合を「LAST GAME」として表示し続ける（仕様）。1位シードのワイルドカード週は、次の相手が決まるまで Week 18 の試合が出る。
+- 提案済み・返事待ち: `client/index.html` の canonical と SNS共有用の画像が、使っていない `nfl-fanhub-japan.com` を指している。直すなら今の住所（`nfl-fanhub.onrender.com`）にし、`client/src/index.html.audit.test.ts` も合わせる。画像（`/manus-storage/...`）が今の住所で開けるかも確かめる。
+- 新しく作られたAI要約の質をユーザーと確認し、必要なら `server/geminiSummary.ts` の `buildSummaryPrompt` を調整する。
+- **2027年1月中旬（ワイルドカード週）**: 進出チームのトップページに次の試合（WILD CARD など）が出るか、試合後に結果とハイライトが出るかを確認する（表示の対応は 2026-12-08 に実装済み）。
+  - 敗退したチームは、翌シーズンの日程が入るまで最後の試合を「LAST GAME」で表示する（仕様）。1位シードのワイルドカード週は、相手が決まるまで Week 18 の試合が出る。
 - **2027年6月中**: `docs/season-operations.md` の「6月中」の作業。
 
 ## 注意点
+- **今のHPの住所は https://nfl-fanhub.onrender.com 。** `nfl-fanhub-japan.com` は使っていない（開けなくても問題ではない）。
+- Tactics を main に入れただけでは `/tactics/` は更新されない。`tactics-site/` は直接直さない。
 - 既存の失敗テストは34件（8ファイル）。新しい失敗を増やさない。
-- vitest の `vi.fn().mockRejectedValue` は、コード側で catch しても失敗扱いになることがある。失敗を再現するテストは普通の関数で差し替える（`server/geminiSummary.test.ts` 参照）。
+- AI要約は記事を押したときに別の通信で届く。一覧のデータ（`officialFeed.byTeam`）には要約が入っていない。
 - 外部ページの形式を調べるときは、作業ブランチへの push でだけ動く一時的な Actions を使い、調査後に削除する。
