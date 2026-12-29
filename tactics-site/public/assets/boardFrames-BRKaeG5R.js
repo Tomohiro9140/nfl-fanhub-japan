@@ -1,0 +1,1 @@
+import{n as e}from"./boardGeometry-WyJYDkdU.js";function t(t,n,r){let i=e(t).samples,a=i[0]??t[0]??[0,0],o=i.at(-1)??a,s=Math.max(1,i.length-1);return{x:[a[0],...i.map(e=>e[0]),o[0]],y:[a[1],...i.map(e=>e[1]),o[1]],times:[0,...i.map((e,t)=>n+(r-n)*t/s),1],last:o}}var n=(e,t,n)=>[e[0]+(t[0]-e[0])*n,e[1]+(t[1]-e[1])*n];export{t as n,n as t};
