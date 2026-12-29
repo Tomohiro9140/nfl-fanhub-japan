@@ -20,6 +20,7 @@ import {
   Globe,
   ChevronRight,
   ExternalLink,
+  BookOpen,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getTeamByCode, nflTeams, type FavoriteTeam, type TeamBrand } from "@/lib/nflTeams";
@@ -373,6 +374,7 @@ export default function Home() {
       { id: "COACHING TREE", label: "COACHING TREE", href: "/coaching-tree/", icon: GitFork, desc: "コーチ相関ツリー", preload: warmCoachingTreeRoute },
       { id: "ATLAS", label: "ATLAS", href: "/atlas/", icon: Database, desc: "選手名鑑・契約", preload: warmAtlasRoute },
       { id: "SIMULATOR", label: "SEASON SIMULATOR", href: "/playoffs/", icon: Trophy, desc: "シード順＆ドラフト予想" },
+      { id: "TACTICS", label: "TACTICS", href: "/tactics/", icon: BookOpen, desc: "動くNFL戦術辞典" },
       { id: "LINKS", label: "LINKS", href: "/links", icon: Globe, desc: "ブログ・メディア" },
       { id: "WAR ROOM", label: "WAR ROOM", href: "https://nfl-warroom-japan.onrender.com/", icon: ExternalLink, desc: "GMシミュレーター" },
     ],
@@ -427,6 +429,9 @@ export default function Home() {
             </a>
             <a href="/playoffs/" className="nav-link">
               SEASON SIMULATOR
+            </a>
+            <a href="/tactics/" className="nav-link hidden lg:inline">
+              TACTICS
             </a>
             <a href="/links" className="nav-link">
               LINKS
