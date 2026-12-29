@@ -35,6 +35,7 @@
 | シーズン年の判定 | `shared/season.ts` の `nflSeasonFor()`（**7月1日に翌シーズンへ切り替わる**） |
 | 自動更新 | `.github/workflows/auto-update.yml`（3時間おき）、`highlights.yml`（試合日に毎時）、`ci.yml`（PR時） |
 | 自動更新が呼ぶスクリプト | `scripts/syncAllLeagueSchedules.mjs`、`refreshOfficialLeagueDashboard.mjs`、`refreshPftAvailability.mjs`、`refreshGameHighlights.mjs`、`import-fieldline-season.mjs` |
+| NFL TACTICS（`/tactics/`） | 配信は `server/tacticsSite.ts`、ファイルは `tactics-site/`（自動生成。手で直さない）、入れ替えは `scripts/update-tactics.mjs` |
 | 年間の運用カレンダー | `docs/season-operations.md` |
 
 ルート直下の多数の `*.md` は過去の調査メモ。必要なときだけ読む。
@@ -51,6 +52,14 @@
 - プレーオフの週表示は `WILD CARD` / `DIVISIONAL` / `CONF CHAMP` / `SUPER BOWL`。
 - 型エラーは0件を保つ（`pnpm check`）。テストは vitest（`pnpm test`）。既存の失敗テストが34件（8ファイル、主に古いUIの監査テスト）あるが、その機能を触るときに直す。**新しく失敗を増やさない。テストを消したり飛ばしたりして通すのも禁止。**
 - コメント・コミットメッセージ・PR本文は日本語。周りのコードの書き方に合わせる。
+
+## NFL TACTICS（/tactics/）の更新手順
+- 中身は別リポジトリ `Tomohiro9140/nfl-play-tactics` で作る。**Tactics を main に入れただけでは `/tactics/` は更新されない**（onrender.com 側だけが更新される）。次の手順で Fan Hub に入れ直す。
+  1. このリポジトリの隣に `nfl-play-tactics` を置き、最新の `main` にする（未コミットの変更があると中止する）。Bun が必要。
+  2. このリポジトリで `pnpm tactics:update` を実行する（隣に無いときは `pnpm tactics:update フォルダの場所`）。`/tactics/` 用のビルドから入れ替えまで行い、入れた版を `tactics-site/SOURCE.json` に記録する。
+  3. `tactics-site/` をコミットして PR を作り、main に入れると公開される。
+- `tactics-site/` のファイルは直接直さない（次の更新で消える）。`dist/` の外に置いているのは、ビルドで消えないようにするため。
+- `/tactics/` は別のアプリなので、リンクは wouter の `<Link>` ではなく通常の `<a href="/tactics/">` を使う。
 
 ## 4. デザイン・UIのトーン＆マナー
 - **スマホ優先**の省スペースUI。余白は詰め、情報は横並びでコンパクトに見せる。

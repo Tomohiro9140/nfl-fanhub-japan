@@ -10,6 +10,7 @@ import {
   Globe,
   ChevronRight,
   ExternalLink,
+  BookOpen,
 } from "lucide-react";
 
 export type NavPageId =
@@ -32,6 +33,8 @@ const NAV_ITEMS = [
   { id: "COACHING TREE", label: "COACHING TREE", href: "/coaching-tree", icon: GitFork, desc: "コーチ相関ツリー" },
   { id: "ATLAS", label: "ATLAS", href: "/atlas", icon: Database, desc: "選手名鑑・契約" },
   { id: "SIMULATOR", label: "SIMULATOR", href: "/playoffs", icon: Trophy, desc: "シード順＆ドラフト予想" },
+  // TACTICS は別のアプリ。画面内の切替ではなく、通常のリンクで開く
+  { id: "TACTICS", label: "TACTICS", href: "/tactics/", icon: BookOpen, desc: "動くNFL戦術辞典" },
   { id: "LINKS", label: "LINKS", href: "/links", icon: Globe, desc: "ブログ・メディア" },
   { id: "WAR ROOM", label: "WAR ROOM", href: "https://nfl-warroom-japan.onrender.com/", icon: ExternalLink, desc: "GMシミュレーター" },
 ];
