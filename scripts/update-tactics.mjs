@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SITE_URL = "https://nfl-fanhub-japan.com/tactics/";
+const SITE_URL = "https://nfl-fanhub.onrender.com/tactics/";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const allowUnmerged = args.includes("--allow-unmerged");
