@@ -57,9 +57,8 @@
 - 中身は別リポジトリ `Tomohiro9140/nfl-play-tactics` で作る。**Tactics を main に入れただけでは `/tactics/` は更新されない**（onrender.com 側だけが更新される）。次の手順で Fan Hub に入れ直す。
   1. このリポジトリの隣に `nfl-play-tactics` を置き、最新の `main` にする（未コミットの変更があると中止する）。Bun が必要。
   2. このリポジトリで `pnpm tactics:update` を実行する（隣に無いときは `pnpm tactics:update フォルダの場所`）。`/tactics/` 用のビルドから入れ替えまで行い、入れた版を `tactics-site/SOURCE.json` に記録する。
-  3. `tactics-site/` と `client/src/data/tactics/` をコミットして PR を作り、main に入れると公開される。
-- トップページの「今日の用語」（`TacticsCard.tsx`）は、Tactics の用語集（45語）のコピー `client/src/data/tactics/glossaryData.ts` を使う。直すときは Tactics 側で直して入れ直す。AI要約の中の用語に解説を付ける案は、実際の要約25件で用語が0件だったため見送った。
-- `tactics-site/` と、`client/src/data/tactics/` のコピーは直接直さない（次の更新で消える）。`dist/` の外に置いているのは、ビルドで消えないようにするため。
+  3. `tactics-site/` をコミットして PR を作り、main に入れると公開される。
+- `tactics-site/` のファイルは直接直さない（次の更新で消える）。`dist/` の外に置いているのは、ビルドで消えないようにするため。
 - `/tactics/` は別のアプリなので、リンクは wouter の `<Link>` ではなく通常の `<a href="/tactics/">` を使う。
 
 ## 4. デザイン・UIのトーン＆マナー

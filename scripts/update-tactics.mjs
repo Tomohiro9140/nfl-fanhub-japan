@@ -1,4 +1,4 @@
-// NFL TACTICS を /tactics/ 用にビルドし、tactics-site/ と、Fan Hub で使う用語解説のコピーを入れ替える。
+// NFL TACTICS を /tactics/ 用にビルドし、tactics-site/ を入れ替える。
 //   使い方: pnpm tactics:update [Tactics のフォルダ]   （省略時は隣の ../nfl-play-tactics）
 //   --allow-unmerged を付けると、main に入っていない版でも試せる（本番には使わない）
 import { execFileSync } from "node:child_process";
@@ -15,13 +15,6 @@ const source = path.resolve(
   args.find(arg => !arg.startsWith("--")) ?? "../nfl-play-tactics"
 );
 const target = path.join(repoRoot, "tactics-site");
-
-// Fan Hub の画面でも使う Tactics のファイル。左が Tactics、右が Fan Hub でのコピー先
-const COPIED_FILES = {
-  "src/data/glossaryData.ts": "client/src/data/tactics/glossaryData.ts",
-};
-// 読み込み先の書き方だけを Fan Hub の置き場所に合わせる（中身は変えない）
-const IMPORTS = { '"@/types/tactics"': '"./types"' };
 
 const git = (...params) =>
   execFileSync("git", params, { cwd: source, encoding: "utf8" }).trim();
@@ -65,15 +58,6 @@ for (const link of links) {
     stop(`住所が正しくないファイルがあります: ${link}`);
 }
 
-const copies = Object.entries(COPIED_FILES).map(([from, to]) => {
-  let text = fs.readFileSync(path.join(source, from), "utf8");
-  for (const [before, after] of Object.entries(IMPORTS)) text = text.replaceAll(before, after);
-  if (text.includes('"@/')) stop(`${from} に、Fan Hub に無い読み込み先が増えています。`);
-  const header = `// 自動生成：Tactics（Tomohiro9140/nfl-play-tactics）の ${from} のコピー。直接直さず pnpm tactics:update で更新する。\n`;
-  return [path.join(repoRoot, to), header + text];
-});
-
-for (const [file, text] of copies) fs.writeFileSync(file, text);
 fs.rmSync(path.join(target, "public"), { recursive: true, force: true });
 // robots.txt はサイトのルートに置くものなので、/tactics/ には入れない
 fs.cpSync(built, path.join(target, "public"), {
@@ -88,11 +72,10 @@ fs.writeFileSync(
       commit,
       committedAt: git("show", "-s", "--format=%cI", "HEAD"),
       url: SITE_URL,
-      copiedFiles: COPIED_FILES,
     },
     null,
     2
   )}\n`
 );
-console.log(`✅ tactics-site/ と用語解説を Tactics ${commit.slice(0, 7)} に入れ替えました。PR を作って main に入れると公開されます。`);
+console.log(`✅ tactics-site/ を Tactics ${commit.slice(0, 7)} に入れ替えました。PR を作って main に入れると公開されます。`);
 process.exit(0);
