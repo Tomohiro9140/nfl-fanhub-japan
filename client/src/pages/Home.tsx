@@ -1,4 +1,5 @@
 /**
+ * MY TEAM（/my-team）: 応援チームのページ。サイトのホーム（/）は HomeHub.tsx。
  * Gameday Field Notes: mobile-first NFL viewing notebook.
  * Stable team metadata stays local; game, roster, injury and news data arrive from official caches.
  */
@@ -23,7 +24,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { getTeamByCode, nflTeams, type FavoriteTeam, type TeamBrand } from "@/lib/nflTeams";
+import { favoriteTeamStorageKey, getTeamByCode, nflTeams, watchedTicketStorageKey, type FavoriteTeam, type TeamBrand } from "@/lib/nflTeams";
 import { OfficialTeamFeed } from "@/components/OfficialTeamFeed";
 import { OfficialGameTicket, OfficialRosterMoveDigest, OfficialStatusRadar, type TeamSnapshot } from "@/components/OfficialGameExperience";
 import { OfficialLatestResults, OfficialLeagueDashboard, type LeagueDashboard } from "@/components/OfficialLeagueDashboard";
@@ -34,8 +35,6 @@ import { trpc } from "@/lib/trpc";
 import { nflSeasonFor } from "@shared/season";
 
 const brandLogo = "/fan-hub-field-mark.png";
-const favoriteTeamStorageKey = "nfl-fan-hub-favorite-team";
-const watchedTicketStorageKey = "nfl-fan-hub-watched-ticket";
 const GameStatsDialog = React.lazy(async () => {
   const module = await import("@/components/GameStatsDialog");
   return { default: module.GameStatsDialog };
@@ -145,7 +144,10 @@ export default function Home() {
   const homeUtils = trpc.useUtils();
   const [spoilerMode, setSpoilerMode] = useState(true);
   const [navOpen, setNavOpen] = useState(false);
-  const [teamDialogOpen, setTeamDialogOpen] = useState(false);
+  // ホームの「応援するチームを選ぶ」から来たときは、チーム選択を開いた状態で始める
+  const [teamDialogOpen, setTeamDialogOpen] = useState(
+    () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("pick")
+  );
   const [gameStatsUrl, setGameStatsUrl] = useState<string | null>(null);
   const [exciteDialogOpen, setExciteDialogOpen] = useState(false);
   const [pickerConference, setPickerConference] = useState<"AFC" | "NFC">("AFC");
@@ -279,9 +281,13 @@ export default function Home() {
     [pickerConference]
   );
 
+  // 再読み込みでチーム選択がまた開かないように、?pick を住所から外す
   useEffect(() => {
-    if (!debugTeamCode) window.localStorage.setItem(favoriteTeamStorageKey, favorite.code);
-  }, [debugTeamCode, favorite.code]);
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("pick")) return;
+    url.searchParams.delete("pick");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
 
   useEffect(() => {
     if (debugTeamCode) {
@@ -328,6 +334,7 @@ export default function Home() {
 
   const chooseFavorite = (team: FavoriteTeam) => {
     setSpoilerMode((current) => spoilerModeForTeamChange(favorite.code, team.code, current));
+    if (!debugTeamCode) window.localStorage.setItem(favoriteTeamStorageKey, team.code);
     setFavorite(team);
     setTeamDialogOpen(false);
   };
@@ -369,12 +376,13 @@ export default function Home() {
   // メインナビゲーション項目定義（SIMULATOR / シード順＆ドラフト予想 に更新）
   const navItems = useMemo(
     () => [
-      { id: "HOME", label: "HOME", href: "#home", icon: HomeIcon, desc: "トップ・速報", current: true },
+      { id: "HOME", label: "HOME", href: "/", icon: HomeIcon, desc: "トップ" },
+      { id: "MY TEAM", label: "MY TEAM", href: "/my-team", icon: Flag, desc: "ニュース・試合・日程", current: true },
       { id: "FIELDLINE", label: "FIELDLINE", href: "/fieldline/", icon: Activity, desc: "戦術・ドライブ分析", preload: warmFieldlineRoute },
       { id: "COACHING TREE", label: "COACHING TREE", href: "/coaching-tree/", icon: GitFork, desc: "コーチ相関ツリー", preload: warmCoachingTreeRoute },
       { id: "ATLAS", label: "ATLAS", href: "/atlas/", icon: Database, desc: "選手名鑑・契約", preload: warmAtlasRoute },
       { id: "SIMULATOR", label: "SEASON SIMULATOR", href: "/playoffs/", icon: Trophy, desc: "シード順＆ドラフト予想" },
-      { id: "TACTICS", label: "TACTICS", href: "/tactics/", icon: BookOpen, desc: "動くNFL戦術辞典" },
+      { id: "TACTICS", label: "TACTICS", href: "/tactics/", icon: BookOpen, desc: "ルールと戦術の動く図解" },
       { id: "LINKS", label: "LINKS", href: "/links", icon: Globe, desc: "ブログ・メディア" },
       { id: "WAR ROOM", label: "WAR ROOM", href: "https://nfl-warroom-japan.onrender.com/", icon: ExternalLink, desc: "GMシミュレーター" },
     ],
@@ -388,7 +396,7 @@ export default function Home() {
       {/* ヘッダー */}
       <header className="sticky top-0 z-30 border-b border-[#ded8cc]/80 bg-[#f5f2ea]/92 backdrop-blur-lg">
         <div className="mx-auto flex h-[68px] w-full min-w-0 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <a href="#home" className="flex items-center gap-2.5" aria-label="NFL Fan Hub Japan ホーム">
+          <a href="/" className="flex items-center gap-2.5" aria-label="NFL Fan Hub Japan ホーム">
             <img src={brandLogo} alt="FAN/HUBのフィールドノートロゴ" className="h-9 w-9 object-contain" />
             <span className="font-display text-xl font-extrabold tracking-[-.03em]">
               FAN<span className="text-[#e85d2a]">/</span>HUB
@@ -397,8 +405,8 @@ export default function Home() {
 
           {/* デスクトップナビゲーション */}
           <nav className="hidden items-center gap-1 md:flex" aria-label="主要ナビゲーション">
-            <a href="#home" className="nav-link font-bold text-[#e85d2a]">
-              HOME
+            <a href="/my-team" aria-current="page" className="nav-link font-bold text-[#e85d2a]">
+              MY TEAM
             </a>
             <a
               href="/fieldline/"
