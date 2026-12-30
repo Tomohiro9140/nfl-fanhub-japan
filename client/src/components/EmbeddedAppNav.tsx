@@ -11,10 +11,12 @@ import {
   ChevronRight,
   ExternalLink,
   BookOpen,
+  Flag,
 } from "lucide-react";
 
 export type NavPageId =
   | "HOME"
+  | "MY TEAM"
   | "FIELDLINE"
   | "COACHING TREE"
   | "ATLAS"
@@ -28,13 +30,14 @@ interface EmbeddedAppNavProps {
 
 // サイト内主要ナビゲーション項目
 const NAV_ITEMS = [
-  { id: "HOME", label: "HOME", href: "/", icon: Home, desc: "トップ・速報" },
+  { id: "HOME", label: "HOME", href: "/", icon: Home, desc: "トップ" },
+  { id: "MY TEAM", label: "MY TEAM", href: "/my-team", icon: Flag, desc: "ニュース・試合・日程" },
   { id: "FIELDLINE", label: "FIELDLINE", href: "/fieldline", icon: Activity, desc: "チーム比較分析" },
   { id: "COACHING TREE", label: "COACHING TREE", href: "/coaching-tree", icon: GitFork, desc: "コーチ相関ツリー" },
   { id: "ATLAS", label: "ATLAS", href: "/atlas", icon: Database, desc: "選手名鑑・契約" },
   { id: "SIMULATOR", label: "SIMULATOR", href: "/playoffs", icon: Trophy, desc: "シード順＆ドラフト予想" },
   // TACTICS は別のアプリ。画面内の切替ではなく、通常のリンクで開く
-  { id: "TACTICS", label: "TACTICS", href: "/tactics/", icon: BookOpen, desc: "動くNFL戦術辞典" },
+  { id: "TACTICS", label: "TACTICS", href: "/tactics/", icon: BookOpen, desc: "ルールと戦術の動く図解" },
   { id: "LINKS", label: "LINKS", href: "/links", icon: Globe, desc: "ブログ・メディア" },
   { id: "WAR ROOM", label: "WAR ROOM", href: "https://nfl-warroom-japan.onrender.com/", icon: ExternalLink, desc: "GMシミュレーター" },
 ];

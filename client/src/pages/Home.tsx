@@ -1,4 +1,5 @@
 /**
+ * MY TEAM（/my-team）: 応援チームのページ。サイトのホーム（/）は HomeHub.tsx。
  * Gameday Field Notes: mobile-first NFL viewing notebook.
  * Stable team metadata stays local; game, roster, injury and news data arrive from official caches.
  */
@@ -23,7 +24,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { getTeamByCode, nflTeams, type FavoriteTeam, type TeamBrand } from "@/lib/nflTeams";
+import { favoriteTeamStorageKey, getTeamByCode, nflTeams, watchedTicketStorageKey, type FavoriteTeam, type TeamBrand } from "@/lib/nflTeams";
 import { OfficialTeamFeed } from "@/components/OfficialTeamFeed";
 import { OfficialGameTicket, OfficialRosterMoveDigest, OfficialStatusRadar, type TeamSnapshot } from "@/components/OfficialGameExperience";
 import { OfficialLatestResults, OfficialLeagueDashboard, type LeagueDashboard } from "@/components/OfficialLeagueDashboard";
@@ -34,8 +35,6 @@ import { trpc } from "@/lib/trpc";
 import { nflSeasonFor } from "@shared/season";
 
 const brandLogo = "/fan-hub-field-mark.png";
-const favoriteTeamStorageKey = "nfl-fan-hub-favorite-team";
-const watchedTicketStorageKey = "nfl-fan-hub-watched-ticket";
 const GameStatsDialog = React.lazy(async () => {
   const module = await import("@/components/GameStatsDialog");
   return { default: module.GameStatsDialog };
@@ -92,52 +91,24 @@ function TeamMark({ team, short, brand }: { team: string; short: string; brand: 
   );
 }
 
-export function SpoilerSwitch({
-  spoilerMode,
-  onToggle,
-  onOpenExciteIndex,
-}: {
-  spoilerMode: boolean;
-  onToggle: () => void;
-  onOpenExciteIndex?: () => void;
-}) {
-  const panelClass = [
-    "memo-slip relative overflow-hidden border p-4 transition-colors",
-    spoilerMode ? "border-[#b8dca8] bg-[#f0f8eb]" : "border-[#ded8cc] bg-[#fffdf8]",
-  ].join(" ");
-  const iconClass = [
-    "grid h-10 w-10 place-items-center rounded-xl",
-    spoilerMode ? "bg-[#3d6b2c] text-white" : "bg-[#e9e3d6] text-[#526173]",
-  ].join(" ");
-  const toggleClass = [
-    "relative h-7 w-12 rounded-full p-1 transition",
-    spoilerMode ? "bg-[#3d6b2c]" : "bg-[#cbd5e1]",
-  ].join(" ");
-  const knobClass = [
-    "block h-5 w-5 rounded-full bg-white shadow-sm transition-transform",
-    spoilerMode ? "translate-x-5" : "translate-x-0",
-  ].join(" ");
-
+/** ヘッダーに置く小さなネタバレ防止ボタン（緑＝スコアと試合後の記事を隠している） */
+export function SpoilerSwitch({ spoilerMode, onToggle }: { spoilerMode: boolean; onToggle: () => void }) {
   return (
-    <section id="safe" data-layout-scope="spoiler" className={panelClass}>
-      <div className="flex items-center gap-3">
-        <div className={iconClass}>{spoilerMode ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</div>
-        <p className="min-w-0 flex-1 font-display text-base font-bold leading-none tracking-wide">ネタバレ防止</p>
-        {onOpenExciteIndex && (
-          <button
-            type="button"
-            onClick={onOpenExciteIndex}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#e85d2a] px-3 py-1.5 font-mono text-[11px] font-black tracking-wider text-white shadow-sm hover:bg-[#c44719] transition"
-          >
-            <Flame className="h-3.5 w-3.5 fill-current" />
-            注目ゲーム
-          </button>
-        )}
-        <button onClick={onToggle} className={toggleClass} aria-pressed={spoilerMode} aria-label="ネタバレ防止モードを切り替える">
-          <span className={knobClass} />
-        </button>
-      </div>
-    </section>
+    <button
+      id="safe"
+      type="button"
+      onClick={onToggle}
+      aria-pressed={spoilerMode}
+      aria-label="ネタバレ防止：結果を隠す"
+      className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[11px] font-bold transition ${
+        spoilerMode
+          ? "border-[#3d6b2c] bg-[#3d6b2c] text-white"
+          : "border-[#d7d1c4] bg-white text-[#526173] hover:border-[#10213a]"
+      }`}
+    >
+      {spoilerMode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+      結果を隠す
+    </button>
   );
 }
 
@@ -145,7 +116,10 @@ export default function Home() {
   const homeUtils = trpc.useUtils();
   const [spoilerMode, setSpoilerMode] = useState(true);
   const [navOpen, setNavOpen] = useState(false);
-  const [teamDialogOpen, setTeamDialogOpen] = useState(false);
+  // ホームの「応援するチームを選ぶ」から来たときは、チーム選択を開いた状態で始める
+  const [teamDialogOpen, setTeamDialogOpen] = useState(
+    () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("pick")
+  );
   const [gameStatsUrl, setGameStatsUrl] = useState<string | null>(null);
   const [exciteDialogOpen, setExciteDialogOpen] = useState(false);
   const [pickerConference, setPickerConference] = useState<"AFC" | "NFC">("AFC");
@@ -279,9 +253,13 @@ export default function Home() {
     [pickerConference]
   );
 
+  // 再読み込みでチーム選択がまた開かないように、?pick を住所から外す
   useEffect(() => {
-    if (!debugTeamCode) window.localStorage.setItem(favoriteTeamStorageKey, favorite.code);
-  }, [debugTeamCode, favorite.code]);
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("pick")) return;
+    url.searchParams.delete("pick");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
 
   useEffect(() => {
     if (debugTeamCode) {
@@ -328,6 +306,7 @@ export default function Home() {
 
   const chooseFavorite = (team: FavoriteTeam) => {
     setSpoilerMode((current) => spoilerModeForTeamChange(favorite.code, team.code, current));
+    if (!debugTeamCode) window.localStorage.setItem(favoriteTeamStorageKey, team.code);
     setFavorite(team);
     setTeamDialogOpen(false);
   };
@@ -369,12 +348,13 @@ export default function Home() {
   // メインナビゲーション項目定義（SIMULATOR / シード順＆ドラフト予想 に更新）
   const navItems = useMemo(
     () => [
-      { id: "HOME", label: "HOME", href: "#home", icon: HomeIcon, desc: "トップ・速報", current: true },
+      { id: "HOME", label: "HOME", href: "/", icon: HomeIcon, desc: "トップ" },
+      { id: "MY TEAM", label: "MY TEAM", href: "/my-team", icon: Flag, desc: "ニュース・試合・日程", current: true },
       { id: "FIELDLINE", label: "FIELDLINE", href: "/fieldline/", icon: Activity, desc: "戦術・ドライブ分析", preload: warmFieldlineRoute },
       { id: "COACHING TREE", label: "COACHING TREE", href: "/coaching-tree/", icon: GitFork, desc: "コーチ相関ツリー", preload: warmCoachingTreeRoute },
       { id: "ATLAS", label: "ATLAS", href: "/atlas/", icon: Database, desc: "選手名鑑・契約", preload: warmAtlasRoute },
       { id: "SIMULATOR", label: "SEASON SIMULATOR", href: "/playoffs/", icon: Trophy, desc: "シード順＆ドラフト予想" },
-      { id: "TACTICS", label: "TACTICS", href: "/tactics/", icon: BookOpen, desc: "動くNFL戦術辞典" },
+      { id: "TACTICS", label: "TACTICS", href: "/tactics/", icon: BookOpen, desc: "ルールと戦術の動く図解" },
       { id: "LINKS", label: "LINKS", href: "/links", icon: Globe, desc: "ブログ・メディア" },
       { id: "WAR ROOM", label: "WAR ROOM", href: "https://nfl-warroom-japan.onrender.com/", icon: ExternalLink, desc: "GMシミュレーター" },
     ],
@@ -388,7 +368,7 @@ export default function Home() {
       {/* ヘッダー */}
       <header className="sticky top-0 z-30 border-b border-[#ded8cc]/80 bg-[#f5f2ea]/92 backdrop-blur-lg">
         <div className="mx-auto flex h-[68px] w-full min-w-0 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <a href="#home" className="flex items-center gap-2.5" aria-label="NFL Fan Hub Japan ホーム">
+          <a href="/" className="flex items-center gap-2.5" aria-label="NFL Fan Hub Japan ホーム">
             <img src={brandLogo} alt="FAN/HUBのフィールドノートロゴ" className="h-9 w-9 object-contain" />
             <span className="font-display text-xl font-extrabold tracking-[-.03em]">
               FAN<span className="text-[#e85d2a]">/</span>HUB
@@ -397,8 +377,8 @@ export default function Home() {
 
           {/* デスクトップナビゲーション */}
           <nav className="hidden items-center gap-1 md:flex" aria-label="主要ナビゲーション">
-            <a href="#home" className="nav-link font-bold text-[#e85d2a]">
-              HOME
+            <a href="/my-team" aria-current="page" className="nav-link font-bold text-[#e85d2a]">
+              MY TEAM
             </a>
             <a
               href="/fieldline/"
@@ -438,12 +418,14 @@ export default function Home() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <SpoilerSwitch spoilerMode={spoilerMode} onToggle={toggleSpoiler} />
             <button
               onClick={() => setTeamDialogOpen(true)}
-              className="inline-flex items-center gap-2 border border-[#d7d1c4] bg-white px-2.5 py-2 text-[11px] font-bold transition hover:border-[#10213a]"
+              aria-label={`応援チームを変える（今は ${favorite.name}）`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#d7d1c4] bg-white px-2.5 text-[11px] font-bold transition hover:border-[#10213a]"
             >
-              <Flag className="h-3.5 w-3.5 text-[#e85d2a]" /> TEAM / {favorite.code}
+              <Flag className="h-3.5 w-3.5 text-[#e85d2a]" /> {favorite.code}
             </button>
 
             {/* 三本線メニューボタン */}
@@ -617,11 +599,15 @@ export default function Home() {
             onRestoreLastGame={restoreLastGame}
             onOpenGameStats={setGameStatsUrl}
           />
-          <SpoilerSwitch
-            spoilerMode={spoilerMode}
-            onToggle={toggleSpoiler}
-            onOpenExciteIndex={() => setExciteDialogOpen(true)}
-          />
+          <button
+            type="button"
+            onClick={() => setExciteDialogOpen(true)}
+            className="flex h-10 w-full items-center gap-2 rounded-xl border border-[#ded8cc] bg-[#fffdf8] px-3 text-left text-[12px] font-bold transition hover:border-[#e85d2a]"
+          >
+            <Flame className="h-4 w-4 fill-current text-[#e85d2a]" />
+            注目ゲーム
+            <ChevronRight className="ml-auto h-4 w-4 text-[#a84420]" />
+          </button>
           <OfficialLatestResults
             favorite={favorite}
             dashboard={latestResultQuery.data}

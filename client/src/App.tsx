@@ -6,9 +6,11 @@ import { lazy, Suspense } from "react";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import { preloadAtlasRoute, preloadCoachingTreeRoute, preloadFieldlineRoute } from "./lib/routePreload";
-import Home from "./pages/Home";
+import { preloadAtlasRoute, preloadCoachingTreeRoute, preloadFieldlineRoute, preloadMyTeamRoute } from "./lib/routePreload";
+import HomeHub from "./pages/HomeHub";
 
+// 応援チームのページ（以前のトップページ）。ファイル名は Home.tsx のまま
+const MyTeam = lazy(preloadMyTeamRoute);
 const Atlas = lazy(preloadAtlasRoute);
 const CoachingTree = lazy(preloadCoachingTreeRoute);
 const Fieldline = lazy(preloadFieldlineRoute);
@@ -25,7 +27,9 @@ function Router() {
   return (
     <Suspense fallback={<RouteLoading />}>
       <Switch>
-        <Route path="/" component={Home} />
+        <Route path="/" component={HomeHub} />
+        <Route path="/my-team" component={MyTeam} />
+        <Route path="/my-team/" component={MyTeam} />
         <Route path="/atlas" component={Atlas} />
         <Route path="/atlas/" component={Atlas} />
         <Route path="/coaching-tree" component={CoachingTree} />

@@ -23,8 +23,9 @@
 ## 2. 案内地図（主要ファイル）
 | 目的 | 場所 |
 |---|---|
-| 画面のルーティング | `client/src/App.tsx`（`/`, `/atlas`, `/coaching-tree`, `/fieldline`, `/links`） |
-| トップページ | `client/src/pages/Home.tsx`、`client/src/components/Official*.tsx` |
+| 画面のルーティング | `client/src/App.tsx`（`/`, `/my-team`, `/atlas`, `/coaching-tree`, `/fieldline`, `/links`） |
+| ホーム（`/`、各機能への入口） | `client/src/pages/HomeHub.tsx`、次の試合の1行は `client/src/lib/nextGameLine.ts`。**ネタバレ防止の切替がないので、スコア・勝敗・試合の状況を出さない** |
+| MY TEAM（`/my-team`、以前のトップページ） | `client/src/pages/Home.tsx`、`client/src/components/Official*.tsx` |
 | プレイオフシミュレーター | `client/src/pages/PlayoffMachine.tsx`、`client/src/lib/tiebreaker/`、`server/playoffRouter.ts` |
 | tRPC の窓口一覧 | `server/routers.ts`（＋ `*Router.ts`）、サーバーの入口は `server/api.ts` |
 | DBの表の定義 | `drizzle/schema.ts`（読み書きは `server/db.ts`） |

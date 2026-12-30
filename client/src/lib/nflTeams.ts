@@ -69,6 +69,22 @@ export function officialTeamScheduleUrl(teamCode: string) {
   return domain ? `https://www.${domain}/schedule/` : "https://www.nfl.com/schedules/";
 }
 
+/** 応援チームの保存先。自分で選んだときだけ保存する（未選択の人に既定のチームを保存しない）。 */
+export const favoriteTeamStorageKey = "nfl-fan-hub-favorite-team";
+export const watchedTicketStorageKey = "nfl-fan-hub-watched-ticket";
+
+/** 画面に出す日本語の愛称 */
+export const japaneseTeamNames: Record<string, string> = {
+  ARI: "カーディナルス", ATL: "ファルコンズ", BAL: "レイブンズ", BUF: "ビルズ",
+  CAR: "パンサーズ", CHI: "ベアーズ", CIN: "ベンガルズ", CLE: "ブラウンズ",
+  DAL: "カウボーイズ", DEN: "ブロンコス", DET: "ライオンズ", GB: "パッカーズ",
+  HOU: "テキサンズ", IND: "コルツ", JAX: "ジャガーズ", KC: "チーフス",
+  LAC: "チャージャーズ", LAR: "ラムズ", LV: "レイダース", MIA: "ドルフィンズ",
+  MIN: "バイキングス", NE: "ペイトリオッツ", NO: "セインツ", NYG: "ジャイアンツ",
+  NYJ: "ジェッツ", PHI: "イーグルス", PIT: "スティーラーズ", SEA: "シーホークス",
+  SF: "49ers", TB: "バッカニアーズ", TEN: "タイタンズ", WAS: "コマンダーズ",
+};
+
 export function getTeamByCode(code: string | null): FavoriteTeam | undefined {
   return nflTeams.find((team) => team.code === code);
 }
