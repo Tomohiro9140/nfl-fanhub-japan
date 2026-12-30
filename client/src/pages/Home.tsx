@@ -91,24 +91,52 @@ function TeamMark({ team, short, brand }: { team: string; short: string; brand: 
   );
 }
 
-/** ヘッダーに置く小さなネタバレ防止ボタン（緑＝スコアと試合後の記事を隠している） */
-export function SpoilerSwitch({ spoilerMode, onToggle }: { spoilerMode: boolean; onToggle: () => void }) {
+export function SpoilerSwitch({
+  spoilerMode,
+  onToggle,
+  onOpenExciteIndex,
+}: {
+  spoilerMode: boolean;
+  onToggle: () => void;
+  onOpenExciteIndex?: () => void;
+}) {
+  const panelClass = [
+    "memo-slip relative overflow-hidden border p-4 transition-colors",
+    spoilerMode ? "border-[#b8dca8] bg-[#f0f8eb]" : "border-[#ded8cc] bg-[#fffdf8]",
+  ].join(" ");
+  const iconClass = [
+    "grid h-10 w-10 place-items-center rounded-xl",
+    spoilerMode ? "bg-[#3d6b2c] text-white" : "bg-[#e9e3d6] text-[#526173]",
+  ].join(" ");
+  const toggleClass = [
+    "relative h-7 w-12 rounded-full p-1 transition",
+    spoilerMode ? "bg-[#3d6b2c]" : "bg-[#cbd5e1]",
+  ].join(" ");
+  const knobClass = [
+    "block h-5 w-5 rounded-full bg-white shadow-sm transition-transform",
+    spoilerMode ? "translate-x-5" : "translate-x-0",
+  ].join(" ");
+
   return (
-    <button
-      id="safe"
-      type="button"
-      onClick={onToggle}
-      aria-pressed={spoilerMode}
-      aria-label="ネタバレ防止：結果を隠す"
-      className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[11px] font-bold transition ${
-        spoilerMode
-          ? "border-[#3d6b2c] bg-[#3d6b2c] text-white"
-          : "border-[#d7d1c4] bg-white text-[#526173] hover:border-[#10213a]"
-      }`}
-    >
-      {spoilerMode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-      結果を隠す
-    </button>
+    <section id="safe" data-layout-scope="spoiler" className={panelClass}>
+      <div className="flex items-center gap-3">
+        <div className={iconClass}>{spoilerMode ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</div>
+        <p className="min-w-0 flex-1 font-display text-base font-bold leading-none tracking-wide">ネタバレ防止</p>
+        {onOpenExciteIndex && (
+          <button
+            type="button"
+            onClick={onOpenExciteIndex}
+            className="inline-flex items-center gap-1 rounded-lg bg-[#e85d2a] px-3 py-1.5 font-mono text-[11px] font-black tracking-wider text-white shadow-sm hover:bg-[#c44719] transition"
+          >
+            <Flame className="h-3.5 w-3.5 fill-current" />
+            注目ゲーム
+          </button>
+        )}
+        <button onClick={onToggle} className={toggleClass} aria-pressed={spoilerMode} aria-label="ネタバレ防止モードを切り替える">
+          <span className={knobClass} />
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -418,14 +446,12 @@ export default function Home() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <SpoilerSwitch spoilerMode={spoilerMode} onToggle={toggleSpoiler} />
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setTeamDialogOpen(true)}
-              aria-label={`応援チームを変える（今は ${favorite.name}）`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#d7d1c4] bg-white px-2.5 text-[11px] font-bold transition hover:border-[#10213a]"
+              className="inline-flex items-center gap-2 border border-[#d7d1c4] bg-white px-2.5 py-2 text-[11px] font-bold transition hover:border-[#10213a]"
             >
-              <Flag className="h-3.5 w-3.5 text-[#e85d2a]" /> {favorite.code}
+              <Flag className="h-3.5 w-3.5 text-[#e85d2a]" /> TEAM / {favorite.code}
             </button>
 
             {/* 三本線メニューボタン */}
@@ -599,15 +625,11 @@ export default function Home() {
             onRestoreLastGame={restoreLastGame}
             onOpenGameStats={setGameStatsUrl}
           />
-          <button
-            type="button"
-            onClick={() => setExciteDialogOpen(true)}
-            className="flex h-10 w-full items-center gap-2 rounded-xl border border-[#ded8cc] bg-[#fffdf8] px-3 text-left text-[12px] font-bold transition hover:border-[#e85d2a]"
-          >
-            <Flame className="h-4 w-4 fill-current text-[#e85d2a]" />
-            注目ゲーム
-            <ChevronRight className="ml-auto h-4 w-4 text-[#a84420]" />
-          </button>
+          <SpoilerSwitch
+            spoilerMode={spoilerMode}
+            onToggle={toggleSpoiler}
+            onOpenExciteIndex={() => setExciteDialogOpen(true)}
+          />
           <OfficialLatestResults
             favorite={favorite}
             dashboard={latestResultQuery.data}
