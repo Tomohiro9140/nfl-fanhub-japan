@@ -9,7 +9,7 @@ import { EmbeddedAppNav } from "@/components/EmbeddedAppNav";
 import type { TeamSnapshot } from "@/components/OfficialGameExperience";
 import { fieldlineTeamBrand } from "@/lib/fieldlineTeams";
 import { nextGameLine } from "@/lib/nextGameLine";
-import { favoriteTeamStorageKey, getTeamByCode, japaneseTeamNames, watchedTicketStorageKey } from "@/lib/nflTeams";
+import { favoriteTeamStorageKey, getTeamByCode, teamNickname, watchedTicketStorageKey } from "@/lib/nflTeams";
 import { preloadAtlasRoute, preloadCoachingTreeRoute, preloadFieldlineRoute, preloadMyTeamRoute } from "@/lib/routePreload";
 import { trpc } from "@/lib/trpc";
 
@@ -199,7 +199,7 @@ function MyTeamCard() {
       <img src={fieldlineTeamBrand[team.code]?.logo} alt="" className="h-[52px] w-[52px] shrink-0 rounded-full bg-white object-contain p-1.5 lg:h-[92px] lg:w-[92px] lg:p-2.5" />
       <span className="min-w-0">
         <span className="block font-mono text-[10px] font-semibold tracking-[.12em] text-[#ffc1a7]">MY TEAM</span>
-        <span className="block font-display text-2xl font-extrabold leading-tight lg:text-[40px]">{japaneseTeamNames[team.code]}</span>
+        <span className="block font-display text-2xl font-extrabold uppercase leading-tight lg:text-[40px]">{teamNickname(team.code)}</span>
         <span className="mt-0.5 block text-xs text-[#d5deea] [word-break:auto-phrase] lg:text-sm">{line}</span>
       </span>
       <span className="ml-auto shrink-0 text-right text-[11.5px] font-bold leading-normal text-[#ffc1a7] lg:w-full lg:text-sm">
