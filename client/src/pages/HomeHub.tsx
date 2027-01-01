@@ -94,6 +94,17 @@ const warRoomArt = (
   </Art>
 );
 
+const cardCompsArt = (
+  <Art>
+    <rect x="12" y="16" width="26" height="38" rx="3" fill={NAVY} transform="rotate(-10 25 35)" />
+    <rect x="24" y="14" width="28" height="42" rx="3" fill={PAPER} stroke={INK} strokeWidth="2.5" />
+    <circle cx="38" cy="27" r="5" fill={INK} />
+    <path d="M29 40a9 8 0 0 1 18 0" fill={INK} />
+    <path d="M29 49H47" stroke={ORANGE} strokeWidth="4" />
+    <path d="M60 44V22M55 28L60 21L65 28" fill="none" stroke={INK} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+  </Art>
+);
+
 const linksArt = (
   <Art>
     <rect x="15" y="14" width="42" height="44" rx="4" fill={PAPER} stroke={INK} strokeWidth="2.5" />
@@ -102,17 +113,19 @@ const linksArt = (
   </Art>
 );
 
-const tiles: Array<{ name: string; note: string; href: string; art: ReactNode; preload?: () => unknown }> = [
+const tiles: Array<{ name: string; note: string; href: string; art: ReactNode; preload?: () => unknown; wide?: boolean }> = [
   { name: "SIMULATOR", note: "勝敗を予想", href: "/playoffs", art: simulatorArt },
   { name: "COACHING TREE", note: "コーチの系譜", href: "/coaching-tree", art: coachingTreeArt, preload: preloadCoachingTreeRoute },
   { name: "FIELDLINE", note: "チーム比較", href: "/fieldline", art: fieldlineArt, preload: preloadFieldlineRoute },
   { name: "ATLAS", note: "選手名鑑", href: "/atlas", art: atlasArt, preload: preloadAtlasRoute },
   { name: "WAR ROOM", note: "GM体験 ↗", href: "https://nfl-warroom-japan.onrender.com/", art: warRoomArt },
-  { name: "LINKS", note: "ブログ・メディア", href: "/links", art: linksArt },
+  { name: "CARD COMPS", note: "カード相場 ↗", href: "https://gridironcomps.cloud.run/", art: cardCompsArt },
+  { name: "LINKS", note: "ブログ・メディア", href: "/links", art: linksArt, wide: true },
 ];
 
-function Tile({ name, note, href, art, preload }: (typeof tiles)[number]) {
-  const className = `flex h-20 items-center justify-between gap-1.5 rounded-[14px] pl-3 pr-2 lg:h-28 lg:pl-5 lg:pr-4 ${cardClass}`;
+function Tile({ name, note, href, art, preload, wide }: (typeof tiles)[number]) {
+  // 7つなので、最後の1つを2つ分の幅にして端をそろえる
+  const className = `${wide ? "col-span-2 " : ""}flex h-[72px] sm:h-20 items-center justify-between gap-1.5 rounded-[14px] pl-3 pr-2 lg:h-28 lg:pl-5 lg:pr-4 ${cardClass}`;
   const body = (
     <>
       <span className="min-w-0">
@@ -234,7 +247,7 @@ export default function HomeHub() {
           </span>
           <PlayBoard />
         </a>
-        <nav aria-label="機能一覧" className="grid grid-cols-2 gap-2 lg:col-span-2 lg:grid-cols-3 lg:gap-3.5">
+        <nav aria-label="機能一覧" className="grid grid-cols-2 gap-2 lg:col-span-2 lg:grid-cols-4 lg:gap-3.5">
           {tiles.map((tile) => <Tile key={tile.name} {...tile} />)}
         </nav>
       </main>
