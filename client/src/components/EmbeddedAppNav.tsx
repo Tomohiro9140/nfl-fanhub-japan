@@ -40,6 +40,7 @@ const NAV_ITEMS = [
   { id: "TACTICS", label: "TACTICS", href: "/tactics/", icon: BookOpen, desc: "ルールと戦術の動く図解" },
   { id: "LINKS", label: "LINKS", href: "/links", icon: Globe, desc: "ブログ・メディア" },
   { id: "WAR ROOM", label: "WAR ROOM", href: "https://nfl-warroom-japan.onrender.com/", icon: ExternalLink, desc: "GMシミュレーター" },
+  { id: "CARD COMPS", label: "CARD COMPS", href: "https://gridironcomps.cloud.run/", icon: ExternalLink, desc: "NFLカードの相場" },
 ];
 
 export function EmbeddedAppNav({ current }: EmbeddedAppNavProps) {
